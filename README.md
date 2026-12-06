@@ -4,34 +4,57 @@ A prototype fraud analyst dashboard for synthetic UPI, card, and wallet transact
 
 This web-based machine-learning prototype complements the repository's earlier Review I rule-based fraud-pattern project; the earlier project history remains in Git.
 
-## Setup and run
+## Setup and run on Windows with VS Code
 
-From this directory, install the Python dependencies:
+Open this project folder in VS Code. In **Terminal → New Terminal**, confirm the terminal is PowerShell and the prompt is in the project folder. Python 3.11 should be installed and available as `py -3.11`.
+
+Create and activate a virtual environment, then install the dependencies:
 
 ```powershell
+py -3.11 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 ```
 
-Generate the synthetic dataset, train the models, and initialize the SQLite database:
+The terminal prompt should begin with `(.venv)` after activation. If PowerShell blocks activation, use this command in that terminal, then activate again:
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+```
+
+Generate the synthetic dataset, train both models, and create the database and evaluation files:
 
 ```powershell
 python generate_data.py
 python train.py
 ```
 
-Start the Flask API in a first terminal:
+The generator prints a shape of `(20000, 12)` and a fraud rate near 2%. Training prints precision, recall, F1, ROC-AUC, the selected model, and a count for each risk level. Exact metric values can vary if the generator's random seed or code is changed.
+
+Open a **second VS Code terminal** and activate the same environment there before starting the Flask API:
 
 ```powershell
+.\.venv\Scripts\Activate.ps1
 python api.py
 ```
 
-Start the dashboard in a second terminal:
+The API terminal should report that Flask is serving on `http://127.0.0.1:5000`. Keep it open. In a third terminal, activate the environment and launch Streamlit:
 
 ```powershell
+.\.venv\Scripts\Activate.ps1
 python -m streamlit run app.py
 ```
 
-The dashboard is available at `http://localhost:8501`; the API listens on `http://127.0.0.1:5000`. Run `train.py` again whenever you regenerate the dataset.
+Open the local URL printed by Streamlit (normally `http://localhost:8501`). The demo login is username `analyst`, password `fraud-demo`; configure different values with the environment variables described below. Run `train.py` again whenever you regenerate the dataset because training also rebuilds the SQLite tables and clears saved transactions and review decisions.
+
+### Troubleshooting
+
+- **`py` or Python 3.11 is not found:** install Python 3.11, enable the Python launcher during setup, reopen VS Code, and check `py -3.11 --version`.
+- **`ModuleNotFoundError`:** activate `.venv` in the terminal where the command is run, then run `python -m pip install -r requirements.txt` again.
+- **Streamlit says the database is missing:** run `python generate_data.py` followed by `python train.py` from the project folder.
+- **Dashboard cannot connect to the API:** keep the API terminal running and check that `FRAUD_API_URL` is unset or set to `http://127.0.0.1:5000`.
+- **Port 5000 or 8501 is already in use:** close the other program using that port before starting this demo.
 
 ## Generated files
 
@@ -41,7 +64,7 @@ The dashboard is available at `http://localhost:8501`; the API listens on `http:
 - `model_metrics.csv`: precision, recall, F1, and ROC-AUC for both models.
 - `confusion_matrix.png` and `roc_curve.png`: test-set evaluation charts.
 
-Fraud labels in new API-scored transactions are unknown and stored as `NULL`. Newly scored transactions with a High risk level are added to the pending alerts queue.
+Fraud labels in new API-scored transactions are unknown and stored as `NULL`. Newly scored transactions with a High risk level are added to the pending alerts queue. Training rebuilds the prototype tables, so rerunning it resets saved demo data and alert decisions.
 
 ## API
 
@@ -71,16 +94,24 @@ The response contains `txn_id`, `risk_score` (0-100), `risk_level`, and plain-En
 
 The prototype dashboard defaults to username `analyst` and password `fraud-demo`. Set `FRAUD_ANALYST_USERNAME` and `FRAUD_ANALYST_PASSWORD` in the environment to change them. These prototype credentials are not a production authentication system.
 
+For a local PowerShell session, set credentials before starting Streamlit, for example `$env:FRAUD_ANALYST_USERNAME = "analyst"` and `$env:FRAUD_ANALYST_PASSWORD = "ChooseA1Password"`. Set `FRAUD_REQUIRE_LOGIN=true` to disable the built-in demo login when configured credentials are missing. For alert review API protection, set `FRAUD_REVIEW_API_KEY` in both the API and dashboard terminals to the same value. Optionally set `FRAUD_REQUIRE_REVIEW_KEY=true` in the API terminal to refuse alert actions if no key is configured. Do not put real credentials in source files or commit `.env` files.
+
+The dashboard supports public viewer sign-up. Usernames must be 4–30 characters and may contain letters, numbers, periods, and underscores. Passwords must be at least 4 characters and include an uppercase letter, lowercase letter, and number. Passwords are stored as Werkzeug hashes, not plain text. New accounts can view and score transactions; alert review remains limited to the configured analyst login. Accounts are stored in the dashboard's SQLite database, which is ephemeral on the free Render service, so accounts may be lost when the service restarts or redeploys. These prototype credentials are not production-grade authentication.
+
 Set `FRAUD_API_URL` if the Flask API is hosted somewhere other than `http://127.0.0.1:5000`.
 
 ## Public demo deployment (Render)
 
 The root `render.yaml` configures two free Render web services: one for the Flask API and one for the Streamlit dashboard. Each service generates its own synthetic dataset and model during the build. Free services can sleep when idle, and their local SQLite databases are ephemeral; demo transactions and alert decisions can be lost when a service restarts or redeploys. This setup is for a synthetic-data prototype, not real bank transactions.
 
-1. Create a **new, separate public GitHub repository** for this project. Do not publish the existing `house-price-multi-agent-project` repository; the fraud project is currently inside that unrelated local repository.
-2. Add the project source files, `.streamlit/config.toml`, `requirements.txt`, and `render.yaml` to the new repository. Do not upload `.env` files, virtual environments, SQLite databases, or generated model/data files; `.gitignore` excludes these.
+1. Use the dedicated `digital-fraud-detection` GitHub repository configured as this folder's `origin`. Keep this project separate from the unrelated `house-price-multi-agent-project` repository.
+2. Ensure the project source files, `.streamlit/config.toml`, `requirements.txt`, and `render.yaml` are in that repository. Do not upload `.env` files, virtual environments, SQLite databases, or generated model/data files; `.gitignore` excludes these.
 3. In Render, choose **New → Blueprint**, connect the new repository, and apply the `render.yaml` configuration.
 4. When prompted for secret environment values, set `FRAUD_ANALYST_USERNAME` and `FRAUD_ANALYST_PASSWORD` for `fraud-dashboard`. Set `FRAUD_REVIEW_API_KEY` on **both** `fraud-api` and `fraud-dashboard` to the same long, random value. These values must be entered as Render secrets, not committed to GitHub. Hosted login has no default demo credentials.
 5. Once both services are live, share the `https://fraud-dashboard.onrender.com` URL. The API is used by the dashboard; it does not serve the UI.
 
 Anyone with the dashboard link can view the synthetic demo and submit transactions for scoring. Only analysts who know the login credentials can use the dashboard's alert-review buttons. The API requires the separately configured review key for alert actions. Free-tier services may take a little while to wake after inactivity.
+
+## Limitations and honest interpretation
+
+The generated transactions and labels are synthetic, and the reported metrics describe this prototype dataset only. They do not establish how accurately the model would detect fraud in real payment traffic. Fraud is the minority class: low precision can create false-positive alerts for legitimate transactions, while tuning for higher recall can increase the number of alerts an analyst must review. This project has no live bank integration, uses no verified bank fraud labels, and must not make real payment decisions. The reasons shown are simple rule-based signals and are not a complete explanation of the model.
