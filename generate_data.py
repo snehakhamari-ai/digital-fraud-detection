@@ -29,7 +29,7 @@ df["is_new_payee"] = rng.choice([0, 1], N, p=[.8, .2])
 
 # Decide which payments are fraud: risky behaviour raises the chance
 # The intercept keeps the generated fraud share close to the requested 2%.
-z = (-6.5 + 0.35 * df.amount_ratio + 2.6 * df.location_mismatch
+z = (-7.3 + 0.35 * df.amount_ratio + 2.6 * df.location_mismatch
      + 2.4 * df.new_device + 1.6 * df.is_new_payee
      + 0.8 * df.txns_last_hour + 1.5 * df.hour.isin([0, 1, 2, 3])
      + 1.4 * df.merchant_type.isin(["crypto", "gaming"]))
