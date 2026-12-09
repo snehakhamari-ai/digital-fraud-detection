@@ -6,6 +6,26 @@ This web-based machine-learning prototype complements the repository's earlier R
 
 ## Setup and run on Windows with VS Code
 
+## Use on Android and iPhone
+
+The project includes an installable Progressive Web App (PWA), so one hosted link works on Android and iPhone. It is a website that can be added to the phone's Home Screen; this project does not create separate Google Play or Apple App Store packages.
+
+After the app is deployed, open `https://YOUR-APP-NAME.streamlit.app/app/static/pwa/index.html` on your phone. On Android, open the link in Chrome and choose **Install app** or **Add to Home screen**. On iPhone, open the link in Safari, tap **Share**, then **Add to Home Screen**. Open the link in the browser itself, not inside WhatsApp or another in-app browser. The dashboard needs an internet connection. The free Streamlit host may sleep after inactivity and take a short time to wake; its demo database is temporary, so use synthetic data only.
+
+To open the phone layout locally on the same computer, visit `http://localhost:8501/app/static/pwa/index.html`. A phone cannot reach `localhost` on the computer; use the hosted HTTPS link for phone installation.
+
+### Free hosting with Streamlit Community Cloud
+
+This repository can be deployed as a single Streamlit app, with the Flask API started privately inside the dashboard process. Connect the GitHub repository to Streamlit Community Cloud and choose `app.py` as the entry point. Once deployed, use the PWA URL above. The first launch can take a few minutes while the host installs packages and generates the synthetic dataset and model.
+
+### Start the viva demo with a double-click
+
+Open this project folder in File Explorer and double-click `START_DEMO.bat`. It starts the Flask API and Streamlit dashboard in hidden background windows, then opens `http://localhost:8501` in the default browser. The API listens on localhost for this launcher. The local analyst demo login is `analyst` / `fraud-demo`. Use synthetic transactions only. If startup fails, a Windows error message points to the corresponding log file in `logs`.
+
+The manual terminal steps below are available for setup and troubleshooting.
+
+For a beginner-friendly Hinglish walkthrough of the project flow, dashboard demo, saved metrics, and viva answers, see [`VIVA_GUIDE_HINGLISH.md`](VIVA_GUIDE_HINGLISH.md).
+
 Open this project folder in VS Code. In **Terminal → New Terminal**, confirm the terminal is PowerShell and the prompt is in the project folder. Python 3.11 should be installed and available as `py -3.11`.
 
 Create and activate a virtual environment, then install the dependencies:

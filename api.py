@@ -242,7 +242,7 @@ def action_alert(alert_id):
 
 if __name__ == "__main__":
     app.run(
-        host="0.0.0.0",
+        host=os.getenv("FRAUD_API_HOST", "0.0.0.0"),
         port=int(os.getenv("PORT", "5000")),
         debug=False,
     )

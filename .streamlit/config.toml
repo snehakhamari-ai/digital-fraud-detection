@@ -5,3 +5,9 @@ backgroundColor = "#0e1726"
 secondaryBackgroundColor = "#142235"
 textColor = "#e8eef7"
 font = "sans serif"
+
+[server]
+enableStaticServing = true
+
+[browser]
+gatherUsageStats = false

@@ -3,6 +3,7 @@
 import hmac
 import os
 import sqlite3
+import threading
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -14,12 +15,24 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 BASE_DIR = Path(__file__).resolve().parent
 DATABASE_PATH = BASE_DIR / "fraud.db"
-API_URL = os.getenv("FRAUD_API_URL", "http://127.0.0.1:5000").rstrip("/")
-if not API_URL.startswith(("http://", "https://")):
+
+
+def app_setting(name, default=None):
+    """Read optional deployment settings from environment variables or Streamlit secrets."""
+    if name in os.environ:
+        return os.environ[name]
+    try:
+        return st.secrets.get(name, default)
+    except Exception:
+        return default
+
+
+API_URL = str(app_setting("FRAUD_API_URL", "")).strip().rstrip("/")
+if API_URL and not API_URL.startswith(("http://", "https://")):
     API_URL = f"https://{API_URL}"
-API_TIMEOUT = float(os.getenv("FRAUD_API_TIMEOUT_SECONDS", "5"))
-REVIEW_API_KEY = os.getenv("FRAUD_REVIEW_API_KEY")
-REQUIRE_LOGIN = os.getenv("FRAUD_REQUIRE_LOGIN", "").lower() == "true"
+API_TIMEOUT = float(app_setting("FRAUD_API_TIMEOUT_SECONDS", "5"))
+REVIEW_API_KEY = app_setting("FRAUD_REVIEW_API_KEY")
+REQUIRE_LOGIN = str(app_setting("FRAUD_REQUIRE_LOGIN", "")).lower() == "true"
 MERCHANT_TYPES = ["grocery", "fuel", "food", "shopping", "travel", "gaming", "crypto"]
 CHANNELS = ["UPI", "card", "wallet"]
 RISK_LEVELS = ["Low", "Medium", "High"]
@@ -45,13 +58,77 @@ st.markdown(
         border: 1px solid;
         margin: .5rem 0 1.5rem;
     }
+    @media (max-width: 700px) {
+        .block-container {padding: .8rem .8rem 1.5rem;}
+        h1 {font-size: 1.55rem !important; line-height: 1.2 !important;}
+        h2 {font-size: 1.25rem !important;}
+        [data-testid="stHorizontalBlock"] {flex-wrap: wrap; gap: .6rem;}
+        [data-testid="column"] {flex: 1 1 100% !important; min-width: 100% !important;}
+        [data-testid="stMetric"] {padding: .75rem;}
+        [data-testid="stDataFrame"] {overflow-x: auto;}
+        .stButton > button, [data-testid="stFormSubmitButton"] button {
+            min-height: 2.8rem; width: 100%;
+        }
+        input, textarea, select {font-size: 16px !important;}
+    }
     </style>
     """,
     unsafe_allow_html=True,
 )
 
+
+@st.cache_resource
+def prepare_demo_artifacts():
+    """Create synthetic data/model files on first use, including hosted deployments."""
+    required_files = (
+        BASE_DIR / "transactions.csv",
+        BASE_DIR / "model.joblib",
+        DATABASE_PATH,
+        BASE_DIR / "model_metrics.csv",
+        BASE_DIR / "confusion_matrix.png",
+        BASE_DIR / "roc_curve.png",
+    )
+    if not all(path.exists() for path in required_files):
+        from generate_data import main as generate_data
+        from train import main as train_models
+
+        generate_data()
+        train_models()
+    return True
+
+
+with st.spinner("Preparing the synthetic fraud demo…"):
+    prepare_demo_artifacts()
+
+
+@st.cache_resource
+def resolve_api_server():
+    """Use a configured/local API, or start a private in-process API for hosted demos."""
+    if API_URL:
+        try:
+            requests.get(f"{API_URL}/health", timeout=1).raise_for_status()
+            return API_URL, None
+        except requests.RequestException:
+            pass
+
+    local_api = "http://127.0.0.1:5000"
+    try:
+        requests.get(f"{local_api}/health", timeout=0.5).raise_for_status()
+        return local_api, None
+    except requests.RequestException:
+        from werkzeug.serving import make_server
+        from api import app as flask_app
+
+        server = make_server("127.0.0.1", 0, flask_app, threaded=True)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        return f"http://127.0.0.1:{server.server_port}", (server, thread)
+
+
+API_URL, _embedded_api = resolve_api_server()
+
 if not DATABASE_PATH.exists():
-    st.error("fraud.db is missing. Run `python train.py` before starting the dashboard.")
+    st.error("The local demo database could not be prepared. Please restart the app.")
     st.stop()
 
 with sqlite3.connect(DATABASE_PATH) as auth_connection:
@@ -74,10 +151,10 @@ with sqlite3.connect(DATABASE_PATH) as auth_connection:
 
 
 def verify_analyst_login(username, password):
-    expected_username = os.getenv(
+    expected_username = app_setting(
         "FRAUD_ANALYST_USERNAME", "" if REQUIRE_LOGIN else "analyst"
     )
-    expected_password = os.getenv(
+    expected_password = app_setting(
         "FRAUD_ANALYST_PASSWORD", "" if REQUIRE_LOGIN else "fraud-demo"
     )
     if expected_username and expected_password and hmac.compare_digest(
